@@ -30,7 +30,7 @@
     .btn-save-global { height: 38px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; padding: 0 16px; font-size: 0.86rem; font-weight: 600; cursor: pointer; transition: 0.2s; white-space: nowrap; margin-top: 24px; }
     .btn-save-global:hover { background: var(--border-light); }
 
-    .param-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .param-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
     .param-box { border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
     .param-box h3 { font-size: 1.05rem; margin-bottom: 14px; }
     .param-actions { margin-top: 16px; }
@@ -164,7 +164,6 @@
       <a href="/dashboard_admin" class="nav-item"><i class="nav-icon fa-solid fa-table-cells-large"></i><span>Dashboard</span></a>
       <a href="/manajemen_surat" class="nav-item"><i class="nav-icon fa-regular fa-folder-open"></i><span>Manajemen Surat</span></a>
       <a href="/kategori_surat" class="nav-item"><i class="nav-icon fa-solid fa-tags"></i><span>Kategori Surat</span></a>
-      <a href="/perbandingan_algoritma" class="nav-item"><i class="nav-icon fa-solid fa-chart-column"></i><span>Perbandingan Algoritma</span></a>
       <a href="/laporan_arsip" class="nav-item"><i class="nav-icon fa-regular fa-file-lines"></i><span>Laporan Arsip</span></a>
       <a href="/manajemen_user" class="nav-item"><i class="nav-icon fa-solid fa-users"></i><span>Manajemen User</span></a>
       <a href="/pengaturan_ai" class="nav-item active"><i class="nav-icon fa-solid fa-gear"></i><span>Pengaturan AI</span></a>
@@ -204,6 +203,18 @@
     </section>
 
     <section class="ai-card">
+      <h2>Informasi Dataset &amp; Evaluasi</h2>
+      <div class="muted" id="datasetInfoLine">Memuat info dataset...</div>
+      <div style="margin-top:6px;" id="cvLine">Validasi silang (k-fold): belum ada data — latih ulang untuk menghitung.</div>
+      <div style="margin-top:6px;" id="timingLine">Rata-rata waktu klasifikasi: belum ada data.</div>
+      <div style="margin-top:12px;font-size:0.86rem;color:#475569;border-top:1px solid #e2e8f0;padding-top:10px;">
+        <strong>Rumus yang dipakai:</strong><br>
+        TF-IDF: TF(t,d) &times; log(N / DF(t)) &nbsp;•&nbsp; Cosine similarity: cos(&theta;) = (A &middot; B) / (||A|| &times; ||B||)<br>
+        KNN: kategori surat ditentukan dari suara mayoritas K tetangga terdekat; bila suara imbang, dipilih label yang urutannya paling awal.
+      </div>
+    </section>
+
+    <section class="ai-card">
       <h2>Konfigurasi Parameter Pelatihan</h2>
       <p class="active-param-hint">
         <i class="fa-solid fa-circle-info"></i>
@@ -219,10 +230,6 @@
           <input type="radio" name="activeParam" value="knn" onchange="setActiveParam('knn')">
           Parameter K-NN
         </label>
-        <label class="param-option" data-param="naive_bayes">
-          <input type="radio" name="activeParam" value="naive_bayes" onchange="setActiveParam('naive_bayes')">
-          Parameter Naive Bayes
-        </label>
       </div>
 
       <div class="save-config-row">
@@ -237,7 +244,7 @@
           <option value="count">Count Vectorizer</option>
           <option value="bow">Bag of Words</option>
         </select>
-        <p class="field-hint">Pelatihan dengan parameter ini akan melatih ulang <strong>Naive Bayes &amp; K-NN</strong> karena vectorizer digunakan bersama.</p>
+        <p class="field-hint">Pelatihan dengan parameter ini akan melatih ulang <strong>K-NN</strong> karena vectorizer digunakan bersama.</p>
       </div>
 
       <div class="param-grid">
@@ -254,12 +261,6 @@
           <p class="field-hint">Pelatihan hanya memproses model <strong>K-NN</strong>.</p>
         </div>
 
-        <div class="ai-card param-box inactive" id="panelNb" data-panel="naive_bayes">
-          <h3>Parameter Naive Bayes</h3>
-          <label class="field-label" for="laplaceSmoothing">Laplace Smoothing</label>
-          <input id="laplaceSmoothing" class="field-control" type="number" step="0.1" value="1.0" min="0">
-          <p class="field-hint">Pelatihan hanya memproses model <strong>Naive Bayes</strong>.</p>
-        </div>
       </div>
     </section>
   </main>
@@ -303,7 +304,7 @@
       </div>
       <div class="train-step" id="step4">
         <div class="train-step-icon"><i class="fa-solid fa-brain"></i></div>
-        <span>Melatih model Naive Bayes &amp; K-NN</span>
+        <span>Melatih model K-NN</span>
       </div>
       <div class="train-step" id="step5">
         <div class="train-step-icon"><i class="fa-solid fa-chart-line"></i></div>
@@ -322,12 +323,12 @@
   const PARAM_LABELS = {
     preprocessing: 'Pre-Processing',
     knn: 'K-NN',
-    naive_bayes: 'Naive Bayes',
   };
 
   function pct(v) { return v != null ? (v * 100).toFixed(1) + '%' : '-'; }
 
   function setActiveParam(param) {
+    if (param !== 'preprocessing' && param !== 'knn') param = 'preprocessing';
     currentActiveParam = param;
 
     document.querySelectorAll('.param-option').forEach(el => {
@@ -354,8 +355,6 @@
     if (k && config.knn_k) k.value = config.knn_k;
     const metric = document.getElementById('metrikJarak');
     if (metric && config.knn_metric) metric.value = config.knn_metric;
-    const alpha = document.getElementById('laplaceSmoothing');
-    if (alpha && config.nb_alpha != null) alpha.value = config.nb_alpha;
     if (config.active_param) setActiveParam(config.active_param);
   }
 
@@ -366,8 +365,6 @@
     } else if (currentActiveParam === 'knn') {
       payload.knn_k = parseInt(document.getElementById('nilaiK').value, 10);
       payload.knn_metric = document.getElementById('metrikJarak').value;
-    } else if (currentActiveParam === 'naive_bayes') {
-      payload.nb_alpha = parseFloat(document.getElementById('laplaceSmoothing').value);
     }
     return payload;
   }
@@ -385,22 +382,42 @@
         `Model AI terakhir dilatih pada: ${data.last_trained || '-'} | Total Data Latih: ${data.total_samples || 0} Surat`;
 
       const m = data.metrics || {};
-      const nb = m.naive_bayes;
       const knn = m.knn;
       const parts = [];
       if (knn) parts.push(`K-NN (Akurasi ${pct(knn.accuracy)})`);
       else parts.push('K-NN (belum dilatih)');
-      if (nb) parts.push(`Naive Bayes (Akurasi ${pct(nb.accuracy)})`);
-      else parts.push('Naive Bayes (belum dilatih)');
       document.getElementById('engineMetricsLine').innerHTML =
         `<i class="fa-solid fa-chart-line"></i> Evaluasi Terakhir: ${parts.join(' | ')}`;
 
       const bestLine = document.getElementById('bestModelLine');
       if (data.best_model) {
-        const name = data.best_model === 'knn' ? 'K-NN' : 'Naive Bayes';
-        bestLine.innerHTML = `<i class="fa-solid fa-trophy"></i> Model terbaik untuk klasifikasi: <strong>${name}</strong>`;
+        bestLine.innerHTML = `<i class="fa-solid fa-trophy"></i> Model terbaik untuk klasifikasi: <strong>K-NN</strong>`;
       } else {
         bestLine.textContent = '';
+      }
+
+      const ds = data.dataset_info;
+      const dsEl = document.getElementById('datasetInfoLine');
+      if (ds) {
+        const perLabel = Object.entries(ds.per_label || {}).map(([k, v]) => `${k}: ${v}`).join(' • ');
+        dsEl.textContent = `Dataset (${ds.file}): ${ds.total} dokumen (${perLabel}) • Pembagian latih/uji: ${ds.train}/${ds.test} (80/20)`;
+      } else {
+        dsEl.textContent = 'Dataset: tidak ditemukan (datasets/dataset.csv)';
+      }
+
+      const cvEl = document.getElementById('cvLine');
+      if (data.cv) {
+        cvEl.textContent = `Validasi silang ${data.cv.folds}-fold: akurasi rata-rata ${pct(data.cv.mean_accuracy)} (±${(data.cv.std_accuracy * 100).toFixed(1)}%) — per fold: ${data.cv.fold_accuracies.map(a => pct(a)).join(', ')}`;
+      } else {
+        cvEl.textContent = 'Validasi silang (k-fold): belum ada data — latih ulang untuk menghitung.';
+      }
+
+      const tEl = document.getElementById('timingLine');
+      const ts = data.timing_stats;
+      if (ts && ts.count) {
+        tEl.textContent = `Rata-rata waktu klasifikasi: ${ts.avg_ms} ms (dari ${ts.count} surat yang diunggah)`;
+      } else {
+        tEl.textContent = 'Rata-rata waktu klasifikasi: belum ada data.';
       }
     } catch (e) {
       showToast('Gagal memuat status AI', 'error');
@@ -440,7 +457,7 @@
     const btn = document.getElementById('btnTrain');
     btn.disabled = true;
     const trainLabel = currentActiveParam === 'preprocessing'
-      ? 'Pre-Processing (Naive Bayes & K-NN)'
+      ? 'Pre-Processing (K-NN)'
       : PARAM_LABELS[currentActiveParam];
 
     // Tampilkan loading modal
@@ -494,7 +511,7 @@
         document.getElementById('trainSpinner').style.border = 'none';
         document.getElementById('trainSpinner').style.animation = 'none';
         document.getElementById('trainSpinner').innerHTML = '<i class="fa-solid fa-circle-check" style="font-size:3rem;color:#16a34a;"></i>';
-        const best = data.best_model === 'knn' ? 'K-NN' : (data.best_model === 'naive_bayes' ? 'Naive Bayes' : '-');
+        const best = 'K-NN';
         showToast(`${data.message} Model terbaik: ${best}.`, 'success');
         fileInput.value = '';
         await loadAiStatus();

@@ -38,6 +38,9 @@ class Surat(db.Model):
     perihal = db.Column(db.String(255), nullable=False)
     file_path = db.Column(db.String(255), nullable=False)
     kategori_id = db.Column(db.Integer, db.ForeignKey('kategori.id'), nullable=False)
+    jenis = db.Column(db.String(20), nullable=False, default='Masuk')  # Masuk / Keluar
+    confidence = db.Column(db.Float, nullable=True)  # keyakinan AI (%) saat klasifikasi
+    ditinjau = db.Column(db.Boolean, nullable=False, default=False)  # True = admin sudah mengecek kategori surat ber-confidence rendah
     created_at = db.Column(db.DateTime, default=now_wib)
 
 class AktivitasLog(db.Model):

@@ -3,7 +3,7 @@ from flask_login import LoginManager, login_user, login_required, logout_user, c
 from models import db, User, Kategori, Surat, AktivitasLog # Import database dari models.py
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
-from sqlalchemy import or_
+from sqlalchemy import or_, inspect, text
 from openpyxl import Workbook
 from io import BytesIO
 from datetime import datetime
@@ -24,7 +24,7 @@ from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, 
 from reportlab.platypus import HRFlowable
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = 'rahasia_digisurat_2026' # Wajib ada untuk flash message/session
+app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'rahasia_digisurat_2026') # dari .env; ganti di .env sebelum live
 
 # ── Konfigurasi Database MySQL (dari file .env) ───────────────────────────────
 _DB_HOST = os.getenv('DB_HOST', 'localhost')
@@ -67,7 +67,7 @@ def handle_multi_tab_sessions():
     if not session.get('multi_tab_active'):
         return
 
-    admin_routes = ['dashboard_admin', 'manajemen_surat', 'kategori_surat', 'laporan_arsip', 'manajemen_user', 'pengaturan_ai', 'perbandingan_algoritma', 'pengaturan_akun_admin']
+    admin_routes = ['dashboard_admin', 'manajemen_surat', 'kategori_surat', 'laporan_arsip', 'manajemen_user', 'pengaturan_ai', 'pengaturan_akun_admin']
     karyawan_routes = ['dashboard_karyawan', 'pengaturan_akun']
     
     expected_role = None
@@ -101,6 +101,46 @@ def log_aktivitas(user_id, kegiatan, status='Sukses'):
     except Exception as e:
         db.session.rollback()
         print(f"Gagal mencatat aktivitas: {e}")
+
+# ======================
+# FITUR: JENIS SURAT + TANDA PERLU DITINJAU
+# ======================
+AMBANG_PERLU_DITINJAU = 60  # confidence di bawah ini ditandai "Perlu ditinjau"
+
+def _normalize_jenis(value):
+    return 'Keluar' if str(value or '').strip().lower() == 'keluar' else 'Masuk'
+
+def _parse_confidence(value):
+    try:
+        conf = float(value)
+    except (TypeError, ValueError):
+        return None
+    return conf if 0 <= conf <= 100 else None
+
+_surat_columns_ready = False
+
+def _ensure_surat_columns():
+    """Tambah kolom jenis/confidence/ditinjau ke tabel surat lama (sekali, otomatis).
+    Aman diulang: kolom yang sudah ada dilewati."""
+    global _surat_columns_ready
+    if _surat_columns_ready:
+        return
+    try:
+        cols = {c['name'] for c in inspect(db.engine).get_columns('surat')}
+        with db.engine.begin() as conn:
+            if 'jenis' not in cols:
+                conn.execute(text("ALTER TABLE surat ADD COLUMN jenis VARCHAR(20) NOT NULL DEFAULT 'Masuk'"))
+            if 'confidence' not in cols:
+                conn.execute(text("ALTER TABLE surat ADD COLUMN confidence FLOAT NULL"))
+            if 'ditinjau' not in cols:
+                conn.execute(text("ALTER TABLE surat ADD COLUMN ditinjau BOOLEAN NOT NULL DEFAULT 0"))
+        _surat_columns_ready = True
+    except Exception as e:
+        print(f"Gagal memastikan kolom surat: {e}")
+
+@app.before_request
+def _ensure_surat_columns_once():
+    _ensure_surat_columns()
 
 # ======================
 # ROUTE UTAMA & AUTH
@@ -240,13 +280,6 @@ def pengaturan_ai():
     if current_user.role != 'Admin':
         return redirect(url_for('dashboard_karyawan'))
     return render_template("pengaturan_ai.html")
-
-@app.route("/perbandingan_algoritma")
-@login_required
-def perbandingan_algoritma():
-    if current_user.role != 'Admin':
-        return redirect(url_for('dashboard_karyawan'))
-    return render_template("perbandingan_algoritma.html")
 
 @app.route("/pengaturan_akun_admin")
 @login_required
@@ -537,6 +570,8 @@ def _create_surat_from_payload(data, user_id=None, file_storage=None):
         perihal=perihal,
         file_path=file_path,
         kategori_id=kat.id,
+        jenis=_normalize_jenis(data.get('jenis')),
+        confidence=_parse_confidence(data.get('confidence')),
     )
     db.session.add(surat)
     db.session.commit()
@@ -585,11 +620,17 @@ def _update_surat_from_payload(surat, data, user_id=None, file_storage=None):
     elif data.get('file'):
         file_path = _normalize_surat_file_path(data.get('file'))
 
+    if surat.kategori_id != kat.id:
+        # Kategori dibetulkan manual = sudah ditinjau. Confidence AI tetap
+        # disimpan sebagai catatan, tanda perlu ditinjau saja yang hilang.
+        surat.ditinjau = True
     surat.nomor_surat = nomor
     surat.tanggal_surat = tgl_obj
     surat.pengirim = pengirim
     surat.perihal = perihal
     surat.kategori_id = kat.id
+    if data.get('jenis'):
+        surat.jenis = _normalize_jenis(data.get('jenis'))
     surat.file_path = file_path
     db.session.commit()
 
@@ -629,6 +670,15 @@ def _serialize_surat(s):
         'pengirim': s.pengirim,
         'perihal': s.perihal,
         'kategori': kategori_nama,
+        'jenis': getattr(s, 'jenis', None) or 'Masuk',
+        'confidence': getattr(s, 'confidence', None),
+        'ditinjau': bool(getattr(s, 'ditinjau', False)),
+        'perlu_ditinjau': (getattr(s, 'confidence', None) is not None
+                           and s.confidence < AMBANG_PERLU_DITINJAU
+                           and not getattr(s, 'ditinjau', False)),
+        'sudah_ditinjau': (getattr(s, 'confidence', None) is not None
+                           and s.confidence < AMBANG_PERLU_DITINJAU
+                           and bool(getattr(s, 'ditinjau', False))),
         'file': file_path,
         'file_path': file_path,
         'created_at': s.created_at.isoformat() if s.created_at else None,
@@ -772,6 +822,58 @@ def delete_surat_api(id):
         log_aktivitas(current_user.id, f"Menghapus surat: {nomor_surat}", "Selesai")
         return jsonify({"status": "success"})
     return jsonify({"status": "error", "message": "Surat tidak ditemukan"})
+
+
+@app.route("/api/surat/<int:id>/ditinjau", methods=["POST"])
+@login_required
+def tandai_surat_ditinjau_api(id):
+    """Tandai surat ber-confidence rendah sudah dicek admin.
+
+    Kategori dan confidence tidak diubah; yang berubah hanya status
+    tinjauannya, jadi badge "Perlu ditinjau" hilang. Hanya Admin.
+    Aman diklik berulang: klik kedua tidak mengubah apa-apa lagi.
+    """
+    if current_user.role != 'Admin':
+        return jsonify({'status': 'error', 'message': 'Akses ditolak.'}), 403
+    surat = Surat.query.get(id)
+    if not surat:
+        return jsonify({'status': 'error', 'message': 'Surat tidak ditemukan'}), 404
+    try:
+        if not surat.ditinjau:
+            surat.ditinjau = True
+            db.session.commit()
+            log_aktivitas(current_user.id,
+                          f'Menandai surat sudah ditinjau: {surat.nomor_surat}',
+                          'Selesai')
+        return jsonify({'status': 'success',
+                        'message': 'Surat ditandai sudah ditinjau.',
+                        'surat': _serialize_surat(surat)})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+
+
+@app.route("/api/surat/delete-all", methods=["DELETE"])
+@login_required
+def delete_all_surat_api():
+    """Hapus SEMUA surat arsip beserta file PDF-nya. Hanya Admin."""
+    if current_user.role != 'Admin':
+        return jsonify({'status': 'error', 'message': 'Akses ditolak.'}), 403
+    try:
+        surat_list = Surat.query.all()
+        count = len(surat_list)
+        for surat in surat_list:
+            if surat.file_path:
+                _delete_surat_file(surat.file_path)
+            db.session.delete(surat)
+        db.session.commit()
+        log_aktivitas(current_user.id, f'Menghapus semua surat ({count} surat)', 'Selesai')
+        return jsonify({'status': 'success',
+                        'message': f'{count} surat berhasil dihapus.',
+                        'deleted': count})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'status': 'error', 'message': str(e)}), 500
 
 
 @app.route("/api/surat/view/<int:id>")
@@ -1147,7 +1249,7 @@ def ai_save_config():
         return denied
 
     data = request.json or {}
-    active_param = data.get('active_param')
+    active_param = ai_engine.normalize_active_param(data.get('active_param'))
     if not active_param:
         return jsonify({"status": "error", "message": "Pilih satu parameter aktif terlebih dahulu."}), 400
 
@@ -1174,8 +1276,6 @@ def ai_save_config():
     elif active_param == 'knn':
         values['knn_k'] = int(data.get('knn_k', 11))
         values['knn_metric'] = metric_map.get(data.get('knn_metric'), data.get('knn_metric', 'euclidean'))
-    elif active_param == 'naive_bayes':
-        values['nb_alpha'] = float(data.get('nb_alpha', 1.0))
     else:
         return jsonify({"status": "error", "message": "Parameter aktif tidak valid."}), 400
 
@@ -1184,7 +1284,6 @@ def ai_save_config():
         label_map = {
             'preprocessing': 'Pre-Processing',
             'knn': 'K-NN',
-            'naive_bayes': 'Naive Bayes',
         }
         return jsonify({
             "status": "success",
@@ -1218,11 +1317,12 @@ def ai_train():
     save_path = os.path.join(ai_engine.DATASETS_DIR, filename)
     file.save(save_path)
 
-    active_param = (request.form.get('active_param') or '').strip()
+    active_param = ai_engine.normalize_active_param(
+        (request.form.get('active_param') or '').strip())
     if active_param not in ai_engine.VALID_ACTIVE_PARAMS:
         return jsonify({
             "status": "error",
-            "message": "Pilih satu parameter aktif (Pre-Processing, K-NN, atau Naive Bayes) sebelum melatih.",
+            "message": "Pilih satu parameter aktif (Pre-Processing atau K-NN) sebelum melatih.",
         }), 400
 
     try:
@@ -1230,9 +1330,8 @@ def ai_train():
         config = ai_engine.get_config()
         metadata = ai_engine.train_models(save_path, config, target=active_param)
         label_map = {
-            'preprocessing': 'Pre-Processing (Naive Bayes & K-NN)',
+            'preprocessing': 'Pre-Processing (K-NN)',
             'knn': 'K-NN',
-            'naive_bayes': 'Naive Bayes',
         }
         trained_label = label_map.get(active_param, active_param)
         return jsonify({
@@ -1275,14 +1374,9 @@ def profile_stats():
         total_surat = Surat.query.count()
         jumlah_kategori = Kategori.query.count()
         ai_status   = ai_engine.get_status()
-        nb  = (ai_status.get('metrics') or {}).get('naive_bayes', {})
         knn = (ai_status.get('metrics') or {}).get('knn', {})
-        best_acc  = max(nb.get('accuracy', 0), knn.get('accuracy', 0))
-        algo_name = ai_status.get('best_model', '').upper() or '-'
-        if algo_name == 'NAIVE_BAYES':
-            algo_name = 'Naive Bayes'
-        elif algo_name == 'KNN':
-            algo_name = 'K-NN'
+        best_acc  = knn.get('accuracy', 0)
+        algo_name = 'K-NN' if ai_status.get('trained') else '-'
 
         if ai_status.get('last_prediction_confidence') is not None:
             akurasi_str = f"{ai_status['last_prediction_confidence']}%"
@@ -1327,9 +1421,18 @@ def upload_pdf_api():
     fields = ai_engine.extract_pdf_fields(save_path)
     file_path = _normalize_surat_file_path(filename)
     
-    if fields.get('confidence'):
+    if fields.get('confidence') or fields.get('waktu_klasifikasi_ms') is not None:
         metadata = ai_engine.load_metadata()
-        metadata['last_prediction_confidence'] = fields['confidence']
+        if fields.get('confidence'):
+            metadata['last_prediction_confidence'] = fields['confidence']
+        if fields.get('waktu_klasifikasi_ms') is not None:
+            # Rata-rata berjalan waktu klasifikasi (tanpa migrasi database).
+            stats = dict(metadata.get('timing_stats') or {})
+            count = int(stats.get('count', 0)) + 1
+            total_ms = float(stats.get('total_ms', 0.0)) + float(fields['waktu_klasifikasi_ms'])
+            stats.update({'count': count, 'total_ms': round(total_ms, 1),
+                          'avg_ms': round(total_ms / count, 1)})
+            metadata['timing_stats'] = stats
         ai_engine.save_metadata(metadata)
 
     return jsonify({
@@ -1342,6 +1445,10 @@ def upload_pdf_api():
         "kategori": fields['kategori'],
         "model":    fields['model'],
         "confidence": fields['confidence'],
+        "votes": fields.get('votes'),
+        "k": fields.get('k'),
+        "waktu_klasifikasi_ms": fields.get('waktu_klasifikasi_ms'),
+        "tie_break": fields.get('tie_break', ''),
         "file":     file_path,
         "saved":    False,
         "save_message": "",
@@ -1354,7 +1461,8 @@ def upload_pdf_api():
 # ======================
 def create_initial_data():
     with app.app_context():
-        db.create_all() 
+        db.create_all()
+        _ensure_surat_columns()
         if not User.query.filter_by(role='Admin').first():
             admin = User(nama="Administrator", email="admin@polibatam.ac.id", password=generate_password_hash("admin123"), role="Admin")
             db.session.add(admin)

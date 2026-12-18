@@ -1,13 +1,13 @@
 {
   "trained": true,
-  "last_trained": "23 July 2026, 10:58",
+  "last_trained": "10 December 2026, 14:57",
   "total_samples": 150,
   "config": {
     "vectorizer": "tfidf",
     "knn_k": 14,
     "knn_metric": "euclidean",
-    "nb_alpha": 0.5,
-    "active_param": "preprocessing"
+    "active_param": "preprocessing",
+    "nb_alpha": 0.5
   },
   "metrics": {
     "knn": {
@@ -15,12 +15,6 @@
       "precision": 0.8778,
       "recall": 0.8667,
       "f1": 0.866
-    },
-    "naive_bayes": {
-      "accuracy": 0.8667,
-      "precision": 0.8864,
-      "recall": 0.8667,
-      "f1": 0.8647
     }
   },
   "best_model": "knn",
@@ -31,8 +25,12 @@
   ],
   "dataset_file": "dataset.csv",
   "last_trained_target": [
-    "knn",
-    "naive_bayes"
+    "knn"
   ],
-  "last_prediction_confidence": 57.1
+  "last_prediction_confidence": 57.1,
+  "timing_stats": {
+    "count": 3,
+    "total_ms": 317.1,
+    "avg_ms": 105.7
+  }
 }

@@ -183,8 +183,6 @@
             class="nav-icon fa-regular fa-folder-open"></i><span>Manajemen Surat</span></a>
         <a href="/kategori_surat" class="nav-item"><i class="nav-icon fa-solid fa-tags"></i><span>Kategori
             Surat</span></a>
-        <a href="/perbandingan_algoritma" class="nav-item"><i
-            class="nav-icon fa-solid fa-chart-column"></i><span>Perbandingan Algoritma</span></a>
         <a href="/laporan_arsip" class="nav-item"><i class="nav-icon fa-regular fa-file-lines"></i><span>Laporan
             Arsip</span></a>
         <a href="/manajemen_user" class="nav-item"><i class="nav-icon fa-solid fa-users"></i><span>Manajemen
@@ -221,6 +219,18 @@
           <option value="Pemberitahuan">Pemberitahuan</option>
           <option value="Keputusan">Keputusan</option>
         </select>
+        <select class="select-box" id="jenisFilter" onchange="filterSurat()">
+          <option value="">Semua Jenis</option>
+          <option value="Masuk">Surat Masuk</option>
+          <option value="Keluar">Surat Keluar</option>
+        </select>
+        <select class="select-box" id="statusFilter" onchange="filterSurat()">
+          <option value="">Semua Status</option>
+          <option value="perlu">⚠ Perlu Ditinjau</option>
+          <option value="sudah">✓ Sudah Ditinjau</option>
+        </select>
+        <input type="date" class="select-box" id="tanggalDari" onchange="filterSurat()" title="Tanggal dari">
+        <input type="date" class="select-box" id="tanggalSampai" onchange="filterSurat()" title="Tanggal sampai">
         <div class="search-box">
           <i class="fa-solid fa-magnifying-glass search-icon"></i>
           <input type="text" id="searchInput" placeholder="Cari..." oninput="filterSurat()">
@@ -228,6 +238,9 @@
         <div class="spacer"></div>
         <button class="btn btn-upload" onclick="openUploadModal()">
           <i class="fa-solid fa-upload"></i> Unggah
+        </button>
+        <button class="btn btn-danger" id="deleteAllBtn" onclick="openDeleteAllSurat()" disabled>
+          <i class="fa-solid fa-trash"></i> Hapus Semua
         </button>
       </div>
 
@@ -243,6 +256,7 @@
                 <th>Pengirim</th>
                 <th>Perihal</th>
                 <th>Kategori</th>
+                <th>Jenis</th>
                 <th>File</th>
                 <th>Aksi</th>
               </tr>
@@ -277,6 +291,7 @@
           <div class="info-item"><label>Pengirim</label><span id="vPengirim">-</span></div>
           <div class="info-item"><label>Tanggal</label><span id="vTanggal">-</span></div>
           <div class="info-item"><label>Kategori</label><span id="vKategori">-</span></div>
+          <div class="info-item"><label>Jenis</label><span id="vJenis">-</span></div>
         </div>
 
         <div class="viewer-content">
@@ -301,7 +316,12 @@
         <label class="file-upload-area" for="pdfAutoFile" id="pdfDropArea"
           style="border:2px dashed #2563eb;background:#eff6ff;border-radius:10px;padding:32px;text-align:center;cursor:pointer;display:block;">
           <div id="pdfAutoFileName" style="font-weight:600;color:#1e40af;">Klik file PDF di sini</div>
-          <div style="font-size:0.78rem;color:#64748b;margin-top:4px;">Hanya file PDF (maks 10MB)</div>
+          <div style="font-size:0.78rem;color:#64748b;margin-top:4px;">Hanya file PDF (maks 10MB). PDF berteks dibaca langsung; PDF hasil scan dibaca lewat OCR. Format lain (DOCX, JPG) belum didukung.</div>
+          <div style="font-size:0.78rem;color:#64748b;margin-top:8px;">Belum punya contoh? Unduh contoh surat:
+            <a href="/static/contoh/contoh-surat-undangan-digisurat.pdf" target="_blank" rel="noopener">Undangan</a> &bull;
+            <a href="/static/contoh/contoh-surat-keputusan-digisurat.pdf" target="_blank" rel="noopener">Keputusan</a> &bull;
+            <a href="/static/contoh/contoh-surat-pemberitahuan-digisurat.pdf" target="_blank" rel="noopener">Pemberitahuan</a>
+          </div>
           <input type="file" id="pdfAutoFile" accept=".pdf" style="display:none;" onchange="onPdfAutoSelect(this)">
         </label>
 
@@ -335,7 +355,14 @@
             <div><label style="font-size:0.78rem;font-weight:700;color:#64748b;">PERIHAL</label>
               <input type="text" id="pdfPerihal" class="form-control" style="margin-top:4px;">
             </div>
+            <div><label style="font-size:0.78rem;font-weight:700;color:#64748b;">JENIS SURAT</label>
+              <select id="pdfJenis" class="form-control" style="margin-top:4px;">
+                <option value="Masuk">Surat Masuk</option>
+                <option value="Keluar">Surat Keluar</option>
+              </select>
+            </div>
           </div>
+          <div id="pdfVoteLine" style="display:none;margin-top:10px;font-size:0.82rem;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;"></div>
           <div class="form-actions" style="margin-top:16px;">
             <button class="btn btn-outline" onclick="resetPdfTab()">
               <i class="fa-solid fa-upload"></i> Unggah Ulang
@@ -397,6 +424,13 @@
         <input type="text" class="form-control" id="editPerihal">
       </div>
       <div class="form-group">
+        <label class="form-label">Jenis Surat</label>
+        <select class="form-control" id="editJenis">
+          <option value="Masuk">Surat Masuk</option>
+          <option value="Keluar">Surat Keluar</option>
+        </select>
+      </div>
+      <div class="form-group">
         <label class="form-label">Kategori *</label>
         <select class="form-control" id="editKategori">
           <option value="Undangan">Undangan</option>
@@ -423,6 +457,20 @@
       <div class="form-actions" style="justify-content:center;">
         <button class="btn btn-outline" onclick="closeModal('deleteSuratModal')">Batal</button>
         <button class="btn btn-danger" onclick="confirmDeleteSurat()"><i class="fa-solid fa-trash"></i> Hapus</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="deleteAllSuratModal">
+    <div class="modal" style="max-width:380px;">
+      <div class="confirm-icon"><i class="fa-solid fa-trash"></i></div>
+      <div class="confirm-text">
+        <h3>Hapus Semua Surat</h3>
+        <p>Tindakan ini tidak dapat dibatalkan. <strong id="deleteAllCount">0 surat</strong> akan dihapus permanen beserta file-nya.</p>
+      </div>
+      <div class="form-actions" style="justify-content:center;">
+        <button class="btn btn-outline" onclick="closeModal('deleteAllSuratModal')">Batal</button>
+        <button class="btn btn-danger" onclick="confirmDeleteAllSurat()"><i class="fa-solid fa-trash"></i> Hapus Semua</button>
       </div>
     </div>
   </div>
@@ -500,14 +548,24 @@
       const tbody = document.getElementById('suratTableBody');
       if (!tbody) return;
 
+      const deleteAllBtn = document.getElementById('deleteAllBtn');
+      if (deleteAllBtn) deleteAllBtn.disabled = currentSuratList.length === 0;
+
       const q = document.getElementById('searchInput').value.toLowerCase();
       const kat = document.getElementById('kategoriFilter').value.toLowerCase();
+      const jenis = document.getElementById('jenisFilter').value;
+      const status = document.getElementById('statusFilter').value;
+      const dari = document.getElementById('tanggalDari').value;
+      const sampai = document.getElementById('tanggalSampai').value;
 
       const filtered = currentSuratList.filter((l) => {
-        const text = `${l.nomor || ''} ${l.tanggal || ''} ${l.pengirim || ''} ${l.perihal || ''} ${l.kategori || ''}`.toLowerCase();
+        const text = `${l.nomor || ''} ${l.tanggal || ''} ${l.pengirim || ''} ${l.perihal || ''} ${l.kategori || ''} ${l.jenis || ''}`.toLowerCase();
         const matchQ = text.includes(q);
         const matchKat = !kat || (l.kategori || '').toLowerCase().includes(kat);
-        return matchQ && matchKat;
+        const matchJenis = !jenis || (l.jenis || 'Masuk') === jenis;
+        const matchStatus = !status || (status === 'perlu' ? l.perlu_ditinjau : l.sudah_ditinjau);
+        const matchTanggal = (!dari || (l.tanggal || '') >= dari) && (!sampai || (l.tanggal || '') <= sampai);
+        return matchQ && matchKat && matchJenis && matchStatus && matchTanggal;
       });
 
       const isInfinity = limit === Infinity || limit == null;
@@ -523,7 +581,7 @@
 
       const letters = filtered.slice(0, itemsLimit);
       if (letters.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:32px;color:var(--text-muted);"><i class="fa-solid fa-inbox" style="font-size:1.5rem;display:block;margin-bottom:8px;"></i>Belum ada data surat</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:32px;color:var(--text-muted);"><i class="fa-solid fa-inbox" style="font-size:1.5rem;display:block;margin-bottom:8px;"></i>Belum ada data surat</td></tr>`;
         return;
       }
 
@@ -534,7 +592,8 @@
           <td>${l.tanggal}</td>
           <td>${l.pengirim}</td>
           <td>${l.perihal}</td>
-          <td><span class="badge-info">${l.kategori}</span></td>
+          <td><span class="badge-info">${l.kategori}</span>${l.perlu_ditinjau ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;"><span style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:999px;padding:2px 8px;font-size:0.72rem;font-weight:700;">⚠ Perlu ditinjau (${Math.round(l.confidence)}%)</span><button type="button" onclick="tandaiSudahDitinjau(${l.id})" title="Kategori sudah saya cek dan benar" style="background:#ecfdf5;color:#065f46;border:1px solid #6ee7b7;border-radius:999px;padding:2px 8px;font-size:0.72rem;font-weight:700;cursor:pointer;">✓ Sudah ditinjau</button></div>` : (l.sudah_ditinjau ? `<div style="margin-top:4px;"><span style="background:#ecfdf5;color:#065f46;border:1px solid #6ee7b7;border-radius:999px;padding:2px 8px;font-size:0.72rem;font-weight:700;">✓ Sudah ditinjau (${Math.round(l.confidence)}%)</span></div>` : '')}</td>
+          <td>${l.jenis || 'Masuk'}</td>
           <td style="color:var(--accent);">
             <a href="/api/surat/view/${l.id}" target="_blank" rel="noopener"><i class="fa-regular fa-file-pdf"></i> Lihat File</a>
           </td>
@@ -548,6 +607,28 @@
           </td>
         </tr>
       `).join('');
+    }
+
+    async function tandaiSudahDitinjau(id) {
+      try {
+        const response = await fetch(`/api/surat/${id}/ditinjau`, { method: 'POST' });
+        const res = await response.json();
+        if (res.status === 'success') {
+          const item = currentSuratList.find((l) => l.id === id);
+          if (item) {
+            item.ditinjau = true;
+            item.perlu_ditinjau = false;
+            item.sudah_ditinjau = item.confidence != null && item.confidence < 60;
+          }
+          renderLocalTable(showingAll ? Infinity : 5);
+          showToast('Surat ditandai sudah ditinjau.', 'success');
+        } else {
+          showToast(res.message || 'Gagal menandai surat', 'error');
+        }
+      } catch (e) {
+        console.error(e);
+        showToast('Terjadi kesalahan', 'error');
+      }
     }
 
     function filterSurat() {
@@ -596,7 +677,8 @@
         pdfExtracted = data;
 
         if (data.saved) {
-          showPdfUploadDone(data.save_message || 'Surat berhasil diarsipkan otomatis!', data.kategori ? `Kategori: ${data.kategori}` : '');
+          const doneDetail = data.kategori ? `Kategori: ${data.kategori}${data.waktu_klasifikasi_ms != null ? ' • ' + data.waktu_klasifikasi_ms + ' ms' : ''}` : '';
+          showPdfUploadDone(data.save_message || 'Surat berhasil diarsipkan otomatis!', doneDetail);
           fetchSurat(showingAll ? Infinity : 5);
           return;
         }
@@ -613,6 +695,16 @@
           ? `AI berhasil membaca surat — Kategori: <strong>${data.kategori}</strong>`
           : 'AI membaca surat — kategori tidak terdeteksi (model belum dilatih)';
         document.getElementById('pdfAiLabel').innerHTML = lbl;
+
+        const voteEl = document.getElementById('pdfVoteLine');
+        if (data.votes && data.k) {
+          const parts = Object.entries(data.votes).map(([label, v]) => `${label}: ${v}`).join(' • ');
+          const ms = data.waktu_klasifikasi_ms != null ? ` • Waktu klasifikasi: ${data.waktu_klasifikasi_ms} ms` : '';
+          voteEl.textContent = `Suara ${data.k} tetangga terdekat — ${parts}${ms}. ${data.tie_break || ''}`;
+          voteEl.style.display = 'block';
+        } else {
+          voteEl.style.display = 'none';
+        }
 
         if (data.save_message) {
           showToast(data.save_message, 'error');
@@ -655,7 +747,7 @@
         const response = await fetch('/api/surat/add', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nomor, tanggal, pengirim, perihal, kategori, file: pdfExtracted?.file || 'surat.pdf' }),
+          body: JSON.stringify({ nomor, tanggal, pengirim, perihal, kategori, jenis: document.getElementById('pdfJenis').value, confidence: pdfExtracted?.confidence ?? null, file: pdfExtracted?.file || 'surat.pdf' }),
         });
         const res = await response.json();
         if (res.status === 'success') {
@@ -682,6 +774,7 @@
       document.getElementById('pdfFallback').style.display = 'none';
       document.getElementById('pdfUploadDone').style.display = 'none';
       document.getElementById('pdfAnalyzing').style.display = 'none';
+      document.getElementById('pdfVoteLine').style.display = 'none';
     }
 
     function openUploadModal() {
@@ -698,6 +791,7 @@
       document.getElementById('editPengirim').value = letter.pengirim;
       document.getElementById('editPerihal').value = letter.perihal;
       document.getElementById('editKategori').value = letter.kategori;
+      document.getElementById('editJenis').value = letter.jenis || 'Masuk';
       openModal('editSuratModal');
     }
 
@@ -717,7 +811,7 @@
         const response = await fetch('/api/surat/edit/' + id, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nomor, tanggal, pengirim, perihal, kategori })
+          body: JSON.stringify({ nomor, tanggal, pengirim, perihal, kategori, jenis: document.getElementById('editJenis').value })
         });
         const res = await response.json();
         if (res.status === 'success') {
@@ -756,6 +850,31 @@
       }
     }
 
+    function openDeleteAllSurat() {
+      const count = currentSuratList.length;
+      if (count === 0) return;
+      document.getElementById('deleteAllCount').textContent = count + ' surat';
+      openModal('deleteAllSuratModal');
+    }
+
+    async function confirmDeleteAllSurat() {
+      try {
+        const response = await fetch('/api/surat/delete-all', {
+          method: 'DELETE'
+        });
+        const res = await response.json();
+        if (res.status === 'success') {
+          closeModal('deleteAllSuratModal');
+          showToast(res.message || 'Semua surat berhasil dihapus!', 'success');
+          fetchSurat(showingAll ? Infinity : 5);
+        } else {
+          showToast(res.message, 'error');
+        }
+      } catch (e) {
+        showToast('Terjadi kesalahan', 'error');
+      }
+    }
+
     function openDocumentViewer(id) {
       const letter = currentSuratList.find((l) => l.id === id);
       if (!letter) return;
@@ -765,6 +884,7 @@
       document.getElementById('vPengirim').textContent = letter.pengirim;
       document.getElementById('vTanggal').textContent = letter.tanggal;
       document.getElementById('vKategori').textContent = letter.kategori;
+      document.getElementById('vJenis').textContent = letter.jenis || 'Masuk';
       document.getElementById('vFileName').textContent = letter.file_path || 'surat.pdf';
       document.getElementById('viewerFrame').src = `/api/surat/view/${id}`;
       openModal('documentViewerModal');

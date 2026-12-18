@@ -56,10 +56,6 @@
       display: inline-block;
     }
 
-    .swatch.nb {
-      background: #253140;
-    }
-
     .swatch.knn {
       background: #53647a;
     }
@@ -165,10 +161,6 @@
       color: #374151;
     }
 
-    .bar.nb {
-      background: #253140;
-    }
-
     .bar.knn {
       background: #53647a;
     }
@@ -203,8 +195,6 @@
             Surat</span></a>
         <a href="/kategori_surat" class="nav-item"><i class="nav-icon fa-solid fa-tags"></i><span>Kategori
             Surat</span></a>
-        <a href="/perbandingan_algoritma" class="nav-item"><i
-            class="nav-icon fa-solid fa-chart-column"></i><span>Perbandingan Algoritma</span></a>
         <a href="/laporan_arsip" class="nav-item"><i class="nav-icon fa-regular fa-file-lines"></i><span>Laporan
             Arsip</span></a>
         <a href="/manajemen_user" class="nav-item"><i class="nav-icon fa-solid fa-users"></i><span>Manajemen
@@ -269,11 +259,8 @@
       </div>
 
       <div class="arsip-panel">
-        <a href="/perbandingan_algoritma"
-          style="text-decoration: none; display: block; transition: background 0.2s; padding: 28px 24px; background: #fff;"
-          onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='#fff'">
+        <div style="padding: 28px 24px; background: #fff;">
           <div class="algo-legend-wide">
-            <div class="algo-label">Naive Bayes <span class="swatch nb"></span></div>
             <div class="algo-label">K-Nearest Neighbour <span class="swatch knn"></span></div>
           </div>
 
@@ -285,28 +272,24 @@
               <div class="metric-grid" id="dashMetricGrid">
                 <div class="metric-group" data-metric="accuracy">
                   <div class="bar-pair">
-                    <div class="bar nb" style="height:0%;"><span class="bar-value nb-val">-</span></div>
                     <div class="bar knn" style="height:0%;"><span class="bar-value knn-val">-</span></div>
                   </div>
                   <div class="metric-name">Akurasi</div>
                 </div>
                 <div class="metric-group" data-metric="precision">
                   <div class="bar-pair">
-                    <div class="bar nb" style="height:0%;"><span class="bar-value nb-val">-</span></div>
                     <div class="bar knn" style="height:0%;"><span class="bar-value knn-val">-</span></div>
                   </div>
                   <div class="metric-name">Precision</div>
                 </div>
                 <div class="metric-group" data-metric="recall">
                   <div class="bar-pair">
-                    <div class="bar nb" style="height:0%;"><span class="bar-value nb-val">-</span></div>
                     <div class="bar knn" style="height:0%;"><span class="bar-value knn-val">-</span></div>
                   </div>
                   <div class="metric-name">Recall</div>
                 </div>
                 <div class="metric-group" data-metric="f1">
                   <div class="bar-pair">
-                    <div class="bar nb" style="height:0%;"><span class="bar-value nb-val">-</span></div>
                     <div class="bar knn" style="height:0%;"><span class="bar-value knn-val">-</span></div>
                   </div>
                   <div class="metric-name">F1-score</div>
@@ -315,7 +298,7 @@
             </div>
           </div>
 
-        </a>
+        </div>
       </div>
 
     </main>
@@ -439,9 +422,8 @@
       try {
         const res = await fetch('/api/ai/status');
         const data = await res.json();
-        const nb  = data.metrics?.naive_bayes || {};
         const knn = data.metrics?.knn || {};
-        const best = Math.max(nb.accuracy || 0, knn.accuracy || 0);
+        const best = knn.accuracy || 0;
 
         document.getElementById('statAkurasi').textContent =
           data.trained ? (best * 100).toFixed(0) + '%' : '-';
@@ -451,7 +433,6 @@
         ['accuracy', 'precision', 'recall', 'f1'].forEach(metric => {
           const group = document.querySelector('#dashMetricGrid [data-metric="' + metric + '"]');
           if (group) {
-            setDashBar(group, 'nb', nb[metric]);
             setDashBar(group, 'knn', knn[metric]);
           }
         });

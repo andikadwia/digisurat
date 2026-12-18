@@ -309,9 +309,8 @@
       document.getElementById('statTotalUser').textContent  = dataUser.length;
 
       if (dataAi.trained) {
-        const nb  = dataAi.metrics?.naive_bayes || {};
         const knn = dataAi.metrics?.knn || {};
-        const best = Math.max(nb.accuracy || 0, knn.accuracy || 0);
+        const best = knn.accuracy || 0;
         document.getElementById('statAkurasi').textContent  = (best * 100).toFixed(0) + '%';
         document.getElementById('statDataLatih').textContent = dataAi.total_samples + ' Surat';
       } else {
