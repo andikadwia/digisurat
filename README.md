@@ -1,32 +1,111 @@
 # DigiSurat
 
-DigiSurat is a web-based application for managing and archiving incoming and outgoing letters. The application also provides an AI-based classification feature to help organize letters automatically.
+DigiSurat is a web-based application for archiving incoming and outgoing
+letters (*surat masuk* and *surat keluar*), with automatic letter
+classification using a K-Nearest Neighbor (KNN) model.
 
-DigiSurat has two user roles: "Admin" and "Employee". Each role has different access according to its responsibilities.
+Each uploaded letter is classified into one of three categories:
 
-## User Roles
+- Surat Keputusan
+- Surat Pemberitahuan
+- Surat Undangan
+
+## Classification method
+
+Classification uses a single algorithm, **KNN**, over TF-IDF text features
+with cosine similarity:
+
+1. Letter text is extracted from the PDF (see "Supported files" below).
+2. The text is converted to a TF-IDF vector.
+3. The K nearest training documents are found by cosine similarity.
+4. The predicted category is the majority label among those neighbors.
+   The upload result shows the neighbor votes, the value of K, and the
+   classification time in milliseconds.
+
+Training data: `datasets/dataset.csv` (150 rows, 50 per category), split
+into 120 training rows and 30 test rows. The **Pengaturan AI** page shows
+the dataset summary, the test-set evaluation metrics (accuracy, precision,
+recall, F1-score), and the mean accuracy of a 5-fold stratified
+cross-validation. The admin dashboard chart (*Grafik Metrik Evaluasi*)
+shows the same evaluation metrics from the most recent training run; it is
+not affected by letters uploaded to the archive.
+
+## Roles
 
 ### Admin
 
-Admin is responsible for managing the main features of DigiSurat, including letters, categories, users, AI settings, and archive reports.
+- **Dashboard** — summary cards: Total Surat, Perlu Ditinjau,
+  Surat Masuk/Keluar, and Akurasi Model (cross-validation accuracy when
+  available), plus the evaluation-metrics chart and recent letters.
+- **Manajemen Surat** — upload, edit, view, download, and delete letters,
+  including a delete-all action. Letters can be filtered by category,
+  letter type (Masuk/Keluar), review status, and date range.
+- **Kategori Surat** — manage letter categories.
+- **Manajemen User** — manage Admin and Karyawan accounts.
+- **Pengaturan AI** — view model status and dataset/evaluation
+  information, and retrain the KNN model.
+- **Laporan Arsip** — archive reports, exportable to PDF and Excel,
+  including the average classification time.
 
-### Employee
+### Karyawan (Employee)
 
-Employee can access the available letter archives, view letter details, and download letter files when needed.
+Karyawan can browse the letter archive, view letter details, and download
+letter files. Karyawan cannot upload, edit, or delete letters.
 
-## Login
+## Letter workflow
 
-Admin and Employee use the same login page.
+1. Admin uploads a letter in **Manajemen Surat** and selects its type:
+   **Masuk** (received by the institution) or **Keluar** (issued/sent by
+   the institution). The file is uploaded for archiving in both cases;
+   the type is chosen manually and can be changed later via Edit.
+   Letters archived before this feature existed default to Masuk.
+2. The system extracts the text and classifies the letter automatically,
+   showing the predicted category, confidence, neighbor votes, and
+   classification time.
+3. Letters classified with confidence below 60% are flagged
+   **Perlu ditinjau** (needs review). After checking the category, the
+   admin can mark the letter **Sudah ditinjau**; the confidence value is
+   kept as a record. No retraining or re-upload is needed.
+4. Duplicate letter numbers are rejected on upload.
 
-To log in:
+## Supported files
 
-1. Open DigiSurat in a web browser.
-2. Enter the registered username.
-3. Enter the password.
-4. Click "Login".
-5. The system will open the dashboard based on the user's role.
+- PDF with a text layer — text is read directly.
+- Scanned (image-only) PDF — text is read with OCR (Tesseract with
+  Indonesian language data, plus Poppler). Both programs must be
+  installed on the machine running DigiSurat; they are not Python
+  packages.
+- DOCX and image files (JPG/PNG) are not supported.
 
-If the login fails, check the username and password and make sure that Caps Lock is not active.
+Sample letters for testing are available from the upload dialog
+(`static/contoh/`).
+
+## Running locally
+
+Requirements: Python, MySQL, and (for scanned PDFs) Tesseract OCR and
+Poppler.
+
+1. Create a MySQL database (default name `arsip_surat`) and import
+   `database/arsip_surat.sql` if you want the seeded data.
+2. Create a local `.env` file with `DB_HOST`, `DB_PORT`, `DB_USER`,
+   `DB_PASSWORD`, `DB_NAME`, and your own `SECRET_KEY`. The `.env`
+   file is never committed to this repository.
+3. Create and activate a virtual environment, then install dependencies:
+
+   ```powershell
+   python -m venv .venv
+   .venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   ```
+
+4. Start the application:
+
+   ```powershell
+   python app.py
+   ```
+
+   On Windows, `jalankan.bat` can be used as a shortcut. Then open
+   `http://127.0.0.1:5000` in a browser.
 
 ## Demo Account
 
@@ -42,101 +121,8 @@ Password: `admin123`
 Username: `karyawan@polibatam.ac.id`
 Password: `karyawan123`
 
-## Admin
+## Tech stack
 
-After logging in as Admin, the system displays the Admin Dashboard. The dashboard provides an overview of the letters and users stored in the system.
-
-### Managing Letters
-
-Admin can add and manage letters through the "Manajemen Surat" menu.
-
-To add a new letter:
-
-1. Open "Manajemen Surat".
-2. Click "Unggah".
-3. Select and upload the letter file.
-4. The system processes the uploaded file and automatically fills in the available letter information.
-5. Check the information generated by the system.
-6. Check the classification result provided by the AI feature.
-7. If necessary, make adjustments to the available data.
-8. Click "Simpan" to save the letter to the archive.
-
-The saved letter will then be stored in DigiSurat and can be accessed by users according to their role.
-
-Admin can also edit existing letter data and delete letters that are invalid or duplicated.
-
-### Letter Categories
-
-Admin can manage letter categories through the "Kategori Surat" menu.
-
-The available categories are used to organize the archived letters. Admin can add, edit, or delete categories when necessary.
-
-### User Management
-
-Admin can manage user accounts through "Manajemen User".
-
-Admin can:
-
-1. Add a new Admin or Employee account.
-2. Set the user's role.
-3. Edit user information.
-4. Change a user's role when necessary.
-5. Remove users who are no longer needed.
-
-### AI Settings
-
-DigiSurat uses AI to help classify uploaded letters automatically.
-
-Admin can manage the AI feature through "Pengaturan AI". This section is used to check the AI model status and perform AI training.
-
-AI training can be performed again when additional letter data is available. The training process is used to update the model using the available data.
-
-DigiSurat also provides "Perbandingan Algoritma", which can be used to compare the performance and evaluation results of the classification algorithms used in the application, including Naive Bayes and K-Nearest Neighbor (KNN).
-
-### Archive Reports
-
-Admin can generate archive reports through "Laporan Arsip".
-
-The available filters can be used to select the required archive data, such as the date, category, or letter type. The report can then be exported in PDF or Excel format.
-
-## Employee
-
-Employee has more limited access than Admin. The main purpose of the Employee role is to access the archived letters needed for work.
-
-### Viewing Letters
-
-After logging in, Employee can view the available letters from the Employee Dashboard.
-
-To view a letter:
-
-1. Open the Employee Dashboard.
-2. Find the required letter.
-3. Click "Detail".
-4. Review the available letter information.
-
-### Downloading Letters
-
-Employee can download a letter file when it is needed.
-
-To download a letter:
-
-1. Find the required letter.
-2. Open the letter details if necessary.
-3. Click "Download".
-4. The letter file will be downloaded to the device.
-
-Employee does not have access to the main management features such as "Manajemen User", "Pengaturan AI", and other Admin-only features.
-
-## Logout
-
-After finishing the work, click "Logout" to end the session. Users are recommended to log out, especially when using DigiSurat on a shared computer.
-
-## Application Usage Summary
-
-In normal use, the Admin starts by logging in and managing the letter archive. When a new letter is received, the Admin uploads the letter file through "Manajemen Surat". DigiSurat then processes the uploaded file and fills in the available information automatically. The Admin checks the generated information and AI classification result before clicking "Simpan".
-
-After the letter has been stored, Employees can access the available archive, view the letter details, and download the letter file when needed.
-
-The Admin also manages the categories and user accounts, maintains the AI through "Pengaturan AI", compares the available classification algorithms through "Perbandingan Algoritma", and creates archive reports through "Laporan Arsip".
-
-The available features depend on the user's role. Admin has access to the system management features, while Employee focuses on accessing, viewing, and downloading archived letters.
+Flask, Flask-Login, Flask-SQLAlchemy, MySQL (PyMySQL), scikit-learn,
+pandas, Sastrawi, pdfplumber, pytesseract + pdf2image (OCR), reportlab,
+and openpyxl.

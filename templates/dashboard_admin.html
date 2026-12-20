@@ -226,9 +226,9 @@
     <main class="main-content">
       <div class="stats-grid">
         <div class="stat-card"><span class="stat-label">Total Surat</span><span class="stat-value" id="statTotalSurat">...</span></div>
-        <div class="stat-card"><span class="stat-label">Total User</span><span class="stat-value" id="statTotalUser">...</span></div>
-        <div class="stat-card"><span class="stat-label">Akurasi Tertinggi</span><span class="stat-value" id="statAkurasi">-</span></div>
-        <div class="stat-card"><span class="stat-label">Data Latih</span><span class="stat-value" id="statDataLatih">-</span></div>
+        <div class="stat-card"><span class="stat-label">Perlu Ditinjau</span><span class="stat-value" id="statPerluDitinjau">...</span></div>
+        <div class="stat-card"><span class="stat-label">Surat Masuk / Keluar</span><span class="stat-value" id="statMasukKeluar">...</span></div>
+        <div class="stat-card"><span class="stat-label" id="statAkurasiLabel">Akurasi Model</span><span class="stat-value" id="statAkurasi">-</span></div>
       </div>
 
       <div class="arsip-panel" style="margin-bottom: 24px;">
@@ -261,7 +261,7 @@
       <div class="arsip-panel">
         <div style="padding: 28px 24px; background: #fff;">
           <div class="algo-legend-wide">
-            <div class="algo-label">K-Nearest Neighbour <span class="swatch knn"></span></div>
+            <div class="algo-label">Grafik Metrik Evaluasi</div>
           </div>
 
           <div style="overflow-x: auto; padding-left: 45px; padding-bottom: 35px;">
@@ -383,24 +383,21 @@
               <td>${l.pengirim}</td>
               <td>${l.perihal}</td>
               <td><span class="badge-info">${l.kategori}</span></td>
-              <td style="color:var(--accent);"><i class="fa-regular fa-file-pdf"></i> ${suratFileName(l.file || l.file_path)}</td>
+              <td><a href="/api/surat/view/${l.id}" target="_blank" rel="noopener"><i class="fa-regular fa-file-pdf"></i> Lihat File</a></td>
             </tr>`).join('');
         }
         document.getElementById('statTotalSurat').textContent = data.length;
-        // Notice removed by user request
+        // Perlu ditinjau: confidence < 60% dan belum ditandai sudah ditinjau
+        // (field perlu_ditinjau dihitung server, sama seperti badge di Manajemen Surat)
+        document.getElementById('statPerluDitinjau').textContent =
+          data.filter(l => l.perlu_ditinjau).length;
+        const masuk = data.filter(l => (l.jenis || 'Masuk') !== 'Keluar').length;
+        const keluar = data.length - masuk;
+        document.getElementById('statMasukKeluar').textContent = masuk + ' / ' + keluar;
       } catch (e) {
         document.getElementById('statTotalSurat').textContent = '-';
-      }
-    }
-
-    // ── Total User dari API ──
-    async function loadUserCount() {
-      try {
-        const res = await fetch('/api/users');
-        const data = await res.json();
-        document.getElementById('statTotalUser').textContent = data.length;
-      } catch (e) {
-        document.getElementById('statTotalUser').textContent = '-';
+        document.getElementById('statPerluDitinjau').textContent = '-';
+        document.getElementById('statMasukKeluar').textContent = '-';
       }
     }
 
@@ -423,12 +420,14 @@
         const res = await fetch('/api/ai/status');
         const data = await res.json();
         const knn = data.metrics?.knn || {};
-        const best = knn.accuracy || 0;
+        // Utamakan akurasi CV 5-fold; kalau belum pernah latih ulang sejak
+        // fitur CV ada, tampilkan akurasi uji biasa sebagai cadangan.
+        const akurasi = data.cv?.mean_accuracy ?? knn.accuracy;
+        document.getElementById('statAkurasiLabel').textContent =
+          data.cv?.mean_accuracy != null ? 'Akurasi Model (CV)' : 'Akurasi Model';
 
         document.getElementById('statAkurasi').textContent =
-          data.trained ? (best * 100).toFixed(0) + '%' : '-';
-        document.getElementById('statDataLatih').textContent =
-          data.trained ? data.total_samples + ' Surat' : '-';
+          (data.trained && akurasi != null) ? (akurasi * 100).toFixed(1) + '%' : '-';
 
         ['accuracy', 'precision', 'recall', 'f1'].forEach(metric => {
           const group = document.querySelector('#dashMetricGrid [data-metric="' + metric + '"]');
@@ -441,7 +440,6 @@
 
     // ── Jalankan semua ──
     loadDashboardTable();
-    loadUserCount();
     loadAiStats();
     startSuratRealtimeSync(() => loadDashboardTable(true));
   </script>
