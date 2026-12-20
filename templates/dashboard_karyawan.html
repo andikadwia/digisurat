@@ -145,6 +145,7 @@
         </button>
         <div class="dropdown-menu" id="dropdownMenu">
           <a href="{{ url_for('pengaturan_akun') }}"><i class="fa-regular fa-user"></i> Profil Saya</a>
+          <a href="#" onclick="openGantiSandi(); return false;"><i class="fa-solid fa-key"></i> Ganti Password</a>
           <div class="dropdown-divider"></div>
           <button class="logout-btn" onclick="handleLogout()">
             <i class="fa-solid fa-right-from-bracket"></i> Logout
@@ -162,16 +163,16 @@
         <span class="stat-value" id="statTotalSurat">...</span>
       </div>
       <div class="stat-card">
-        <span class="stat-label">Total User</span>
-        <span class="stat-value" id="statTotalUser">...</span>
+        <span class="stat-label">Surat Masuk / Keluar</span>
+        <span class="stat-value" id="statMasukKeluar">...</span>
       </div>
       <div class="stat-card">
-        <span class="stat-label">Akurasi Tertinggi</span>
+        <span class="stat-label">Surat Bulan Ini</span>
+        <span class="stat-value" id="statBulanIni">...</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label" id="statAkurasiLabel">Akurasi Model</span>
         <span class="stat-value" id="statAkurasi">-</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">Data Latih</span>
-        <span class="stat-value" id="statDataLatih">-</span>
       </div>
     </div>
 
@@ -294,29 +295,33 @@
   
   async function loadDashboardKaryawanData(showNotice) {
     try {
-      const [resSurat, resUser, resAi] = await Promise.all([
+      const [resSurat, resAi] = await Promise.all([
         fetch('/api/surat'),
-        fetch('/api/users'),
         fetch('/api/ai/status'),
       ]);
       const dataSurat = await resSurat.json();
-      const dataUser  = await resUser.json();
       const dataAi    = await resAi.json();
 
       allSurat = dataSurat;
 
       document.getElementById('statTotalSurat').textContent = dataSurat.length;
-      document.getElementById('statTotalUser').textContent  = dataUser.length;
 
-      if (dataAi.trained) {
-        const knn = dataAi.metrics?.knn || {};
-        const best = knn.accuracy || 0;
-        document.getElementById('statAkurasi').textContent  = (best * 100).toFixed(0) + '%';
-        document.getElementById('statDataLatih').textContent = dataAi.total_samples + ' Surat';
-      } else {
-        document.getElementById('statAkurasi').textContent  = '-';
-        document.getElementById('statDataLatih').textContent = '-';
-      }
+      const masuk = dataSurat.filter(l => (l.jenis || 'Masuk') !== 'Keluar').length;
+      document.getElementById('statMasukKeluar').textContent =
+        masuk + ' / ' + (dataSurat.length - masuk);
+
+      const now = new Date();
+      const bulanIni = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+      document.getElementById('statBulanIni').textContent =
+        dataSurat.filter(l => (l.tanggal || '').startsWith(bulanIni)).length;
+
+      // Sama seperti dashboard admin: utamakan CV 5-fold, cadangan akurasi uji.
+      const knn = dataAi.metrics?.knn || {};
+      const akurasi = dataAi.cv?.mean_accuracy ?? knn.accuracy;
+      document.getElementById('statAkurasiLabel').textContent =
+        dataAi.cv?.mean_accuracy != null ? 'Akurasi Model (CV)' : 'Akurasi Model';
+      document.getElementById('statAkurasi').textContent =
+        (dataAi.trained && akurasi != null) ? (akurasi * 100).toFixed(1) + '%' : '-';
 
       renderTableKaryawan(showingAll ? null : 5);
         // Notice removed by user request
@@ -415,26 +420,21 @@
 
   function executeDownloadAll() {
     closeModal('unduhSemuaModal');
-    let count = 0;
-    allSurat.forEach((surat, idx) => {
-      const filePath = surat.file || surat.file_path;
-      if (filePath) {
-        // Beri jeda sedikit agar browser tidak memblokir banyak download sekaligus
-        setTimeout(() => {
-          downloadSuratPdf(surat.id, filePath);
-        }, idx * 600);
-        count++;
-      }
-    });
-
-    if (count > 0) {
-      // Tambah hitungan unduhan ke localStorage untuk ditampilkan di profil
-      const prev = parseInt(localStorage.getItem('kary_download_count') || '0');
-      localStorage.setItem('kary_download_count', prev + count);
-      showToast(`Mengunduh ${count} surat...`, 'success');
-    } else {
+    const count = allSurat.filter(surat => surat.file || surat.file_path).length;
+    if (count === 0) {
       showToast('Tidak ada file yang tersedia untuk diunduh', 'error');
+      return;
     }
+    // Satu file ZIP dari server, bukan unduhan satu per satu.
+    const a = document.createElement('a');
+    a.href = '/api/surat/download-all';
+    a.download = '';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    const prev = parseInt(localStorage.getItem('kary_download_count') || '0');
+    localStorage.setItem('kary_download_count', prev + count);
+    showToast(`Mengunduh ${count} surat dalam satu file ZIP...`, 'success');
   }
 </script>
 </body>
