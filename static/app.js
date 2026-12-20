@@ -80,15 +80,28 @@ function submitGantiSandi() {
   if (newPass !== confirmPass) {
     showToast('Konfirmasi password tidak cocok!', 'error'); return;
   }
-  closeModal('gantiSandiModal');
-  showToast('Password berhasil diubah!', 'success');
-  document.getElementById('oldPass').value = '';
-  document.getElementById('newPass').value = '';
-  document.getElementById('confirmPass').value = '';
-  const bar = document.getElementById('passStrengthBar');
-  const lbl = document.getElementById('passStrengthLabel');
-  if (bar) { bar.className = 'password-strength'; }
-  if (lbl) { lbl.textContent = ''; }
+  fetch('/api/profile/password', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ old_pass: oldPass, new_pass: newPass }),
+  })
+    .then(res => res.json())
+    .then(data => {
+      if (data.status === 'success') {
+        closeModal('gantiSandiModal');
+        showToast(data.message || 'Password berhasil diubah!', 'success');
+        document.getElementById('oldPass').value = '';
+        document.getElementById('newPass').value = '';
+        document.getElementById('confirmPass').value = '';
+        const bar = document.getElementById('passStrengthBar');
+        const lbl = document.getElementById('passStrengthLabel');
+        if (bar) { bar.className = 'password-strength'; }
+        if (lbl) { lbl.textContent = ''; }
+      } else {
+        showToast(data.message || 'Gagal mengubah password', 'error');
+      }
+    })
+    .catch(() => showToast('Gagal mengubah password', 'error'));
 }
 
 function checkStrength(val) {

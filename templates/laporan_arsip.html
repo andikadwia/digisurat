@@ -72,6 +72,7 @@
       </button>
       <div class="dropdown-menu" id="dropdownMenu">
         <a href="/pengaturan_akun_admin"><i class="fa-regular fa-user"></i> Profil Saya</a>
+        <a href="#" onclick="openGantiSandi(); return false;"><i class="fa-solid fa-key"></i> Ganti Password</a>
         <div class="dropdown-divider"></div>
         <button class="logout-btn" onclick="openModal('logoutModal')"><i class="fa-solid fa-right-from-bracket"></i> Logout</button>
       </div>
@@ -130,6 +131,42 @@
     </section>
   </main>
 </div>
+
+<div class="modal-overlay" id="gantiSandiModal">
+    <div class="modal">
+      <div class="modal-header">
+        <span class="modal-title"><i class="fa-solid fa-key"></i> Ganti Password</span>
+        <button class="modal-close" onclick="closeModal('gantiSandiModal')">✕</button>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password Lama</label>
+        <div class="pass-input-wrap">
+          <input type="password" class="form-control" id="oldPass" placeholder="••••••••">
+          <button type="button" class="pass-eye-btn" onclick="togglePassField('oldPass',this)"><i class="fa-solid fa-eye"></i></button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password Baru</label>
+        <div class="pass-input-wrap">
+          <input type="password" class="form-control" id="newPass" placeholder="••••••••" oninput="checkStrength(this.value)">
+          <button type="button" class="pass-eye-btn" onclick="togglePassField('newPass',this)"><i class="fa-solid fa-eye"></i></button>
+        </div>
+        <div class="password-strength" id="passStrengthBar"></div>
+        <div id="passStrengthLabel" style="font-size:0.75rem;color:var(--text-muted);margin-top:3px;"></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Konfirmasi Password Baru</label>
+        <div class="pass-input-wrap">
+          <input type="password" class="form-control" id="confirmPass" placeholder="••••••••">
+          <button type="button" class="pass-eye-btn" onclick="togglePassField('confirmPass',this)"><i class="fa-solid fa-eye"></i></button>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-outline" onclick="closeModal('gantiSandiModal')">Batal</button>
+        <button class="btn btn-primary" onclick="submitGantiSandi()"><i class="fa-solid fa-save"></i> Simpan</button>
+      </div>
+    </div>
+  </div>
 
 <div class="modal-overlay" id="logoutModal">
   <div class="modal" style="max-width:380px;">
