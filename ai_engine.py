@@ -111,7 +111,6 @@ def load_metadata():
         'total_samples': 0,
         'config': DEFAULT_CONFIG.copy(),
         'metrics': {},
-        'best_model': None,
         'labels': [],
     }
 
@@ -256,13 +255,6 @@ def _evaluate_model(model, X_test, y_test):
     }
 
 
-def _pick_best_model(metrics):
-    if not metrics:
-        return None
-    scores = {}
-    for name, m in metrics.items():
-        scores[name] = (m['f1'] + m['accuracy']) / 2
-    return max(scores, key=scores.get)
 
 
 def _resolve_train_targets(target):
@@ -323,7 +315,6 @@ def train_models(dataset_path, config=None, target=None):
 
     cv_result = _cross_validate(X_raw, y, config) if 'knn' in metrics else None
 
-    best_model = _pick_best_model(metrics)
     trained_algorithms = ['knn'] if 'knn' in metrics else []
 
     metadata = {
@@ -333,7 +324,6 @@ def train_models(dataset_path, config=None, target=None):
         'config': config,
         'metrics': metrics,
         'cv': cv_result,
-        'best_model': best_model,
         'labels': labels,
         'dataset_file': os.path.basename(dataset_path),
         'last_trained_target': sorted(train_targets),
@@ -392,7 +382,6 @@ def get_status():
         'last_trained': metadata.get('last_trained'),
         'total_samples': metadata.get('total_samples', 0),
         'metrics': metrics,
-        'best_model': 'knn' if metadata.get('trained') else None,
         'config': get_config(),
         'labels': metadata.get('labels', []),
         'dataset_file': metadata.get('dataset_file'),
