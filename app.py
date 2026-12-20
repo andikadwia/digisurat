@@ -1,4 +1,4 @@
-from flask import Flask, render_template, redirect, url_for, request, jsonify, flash, send_from_directory, abort, make_response
+from flask import Flask, render_template, redirect, url_for, request, jsonify, flash, send_from_directory, send_file, abort, make_response
 from flask_login import LoginManager, login_user, login_required, logout_user, current_user
 from models import db, User, Kategori, Surat, AktivitasLog # Import database dari models.py
 from werkzeug.utils import secure_filename
@@ -6,8 +6,9 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from sqlalchemy import or_, inspect, text
 from openpyxl import Workbook
 from io import BytesIO
-from datetime import datetime
+from datetime import datetime, timedelta
 import ai_engine
+import zipfile
 import os
 from dotenv import load_dotenv
 
@@ -55,6 +56,7 @@ db.init_app(app)
 login_manager = LoginManager()
 login_manager.init_app(app)
 login_manager.login_view = 'index' # Jika belum login, dilempar ke rute 'index' (halaman login)
+app.config['REMEMBER_COOKIE_DURATION'] = timedelta(days=30)  # Ingat Saya: 30 hari
 
 @login_manager.user_loader
 def load_user(user_id):
@@ -167,7 +169,8 @@ def login():
     if user and check_password_hash(user.password, password):
         session['multi_tab_active'] = True
         session[f'uid_{user.role}'] = user.id
-        login_user(user) # Daftarkan sesi user
+        remember = request.form.get('rememberMe') == 'on'
+        login_user(user, remember=remember) # Daftarkan sesi user
         
         # Catat aktivitas login
         log_aktivitas(user.id, "Login ke sistem", "Sukses")
@@ -312,6 +315,9 @@ def pengaturan_akun():
 @app.route("/api/users", methods=["GET"])
 @login_required
 def get_users():
+    denied = admin_required_api()
+    if denied:
+        return denied
     users = User.query.all()
     output = []
     for u in users:
@@ -327,6 +333,9 @@ def get_users():
 @app.route("/api/users/add", methods=["POST"])
 @login_required
 def add_user():
+    denied = admin_required_api()
+    if denied:
+        return denied
     data = request.json
     try:
         role = data['role']
@@ -350,6 +359,9 @@ def add_user():
 @app.route("/api/users/edit/<int:id>", methods=["PUT"])
 @login_required
 def edit_user_api(id):
+    denied = admin_required_api()
+    if denied:
+        return denied
     data = request.json
     user = User.query.get(id)
     if user:
@@ -370,6 +382,9 @@ def edit_user_api(id):
 @app.route("/api/users/reset_password/<int:id>", methods=["PUT"])
 @login_required
 def reset_password(id):
+    denied = admin_required_api()
+    if denied:
+        return denied
     user = User.query.get(id)
     if user:
         try:
@@ -384,6 +399,9 @@ def reset_password(id):
 @app.route("/api/users/delete/<int:id>", methods=["DELETE"])
 @login_required
 def delete_user_api(id):
+    denied = admin_required_api()
+    if denied:
+        return denied
     user = User.query.get(id)
     if user:
         nama_user = user.nama
@@ -778,6 +796,9 @@ def surat_sync_api():
 @app.route("/api/surat/add", methods=["POST"])
 @login_required
 def add_surat_api():
+    denied = admin_required_api()
+    if denied:
+        return denied
     payload = request.get_json(silent=True) or {}
     if not payload and request.form:
         payload = request.form.to_dict()
@@ -794,6 +815,9 @@ def add_surat_api():
 @app.route("/api/surat/edit/<int:id>", methods=["PUT", "PATCH"])
 @login_required
 def edit_surat_api(id):
+    denied = admin_required_api()
+    if denied:
+        return denied
     surat = Surat.query.get(id)
     if surat:
         try:
@@ -812,6 +836,9 @@ def edit_surat_api(id):
 @app.route("/api/surat/delete/<int:id>", methods=["DELETE"])
 @login_required
 def delete_surat_api(id):
+    denied = admin_required_api()
+    if denied:
+        return denied
     surat = Surat.query.get(id)
     if surat:
         nomor_surat = surat.nomor_surat
@@ -827,6 +854,9 @@ def delete_surat_api(id):
 @app.route("/api/surat/<int:id>/ditinjau", methods=["POST"])
 @login_required
 def tandai_surat_ditinjau_api(id):
+    denied = admin_required_api()
+    if denied:
+        return denied
     """Tandai surat ber-confidence rendah sudah dicek admin.
 
     Kategori dan confidence tidak diubah; yang berubah hanya status
@@ -856,6 +886,9 @@ def tandai_surat_ditinjau_api(id):
 @app.route("/api/surat/delete-all", methods=["DELETE"])
 @login_required
 def delete_all_surat_api():
+    denied = admin_required_api()
+    if denied:
+        return denied
     """Hapus SEMUA surat arsip beserta file PDF-nya. Hanya Admin."""
     if current_user.role != 'Admin':
         return jsonify({'status': 'error', 'message': 'Akses ditolak.'}), 403
@@ -874,6 +907,36 @@ def delete_all_surat_api():
     except Exception as e:
         db.session.rollback()
         return jsonify({'status': 'error', 'message': str(e)}), 500
+
+
+@app.route("/api/surat/download-all")
+@login_required
+def download_all_surat_api():
+    """Unduh semua file surat sebagai satu ZIP (admin & karyawan)."""
+    buffer = BytesIO()
+    used_names = set()
+    added = 0
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
+        for surat in Surat.query.all():
+            if not surat.file_path:
+                continue
+            normalized = _normalize_surat_file_path(surat.file_path)
+            full_path = os.path.join(app.root_path, normalized)
+            if not os.path.isfile(full_path):
+                continue
+            arcname = os.path.basename(normalized)
+            if arcname in used_names:
+                arcname = f"{surat.id}_{arcname}"
+            used_names.add(arcname)
+            zf.write(full_path, arcname)
+            added += 1
+    if added == 0:
+        return jsonify({'status': 'error', 'message': 'Tidak ada file surat yang tersedia.'}), 404
+    buffer.seek(0)
+    log_aktivitas(current_user.id, f"Mengunduh semua surat ({added} file, ZIP)", "Sukses")
+    filename = f"arsip-surat-{datetime.now().strftime('%Y%m%d')}.zip"
+    return send_file(buffer, mimetype='application/zip',
+                     as_attachment=True, download_name=filename)
 
 
 @app.route("/api/surat/view/<int:id>")
@@ -1166,6 +1229,9 @@ def get_kategori_api():
 @app.route("/api/kategori/add", methods=["POST"])
 @login_required
 def add_kategori_api():
+    denied = admin_required_api()
+    if denied:
+        return denied
     data = request.json
     try:
         new_kategori = Kategori(
@@ -1182,6 +1248,9 @@ def add_kategori_api():
 @app.route("/api/kategori/edit/<int:id>", methods=["PUT"])
 @login_required
 def edit_kategori_api(id):
+    denied = admin_required_api()
+    if denied:
+        return denied
     data = request.json
     kat = Kategori.query.get(id)
     if kat:
@@ -1198,6 +1267,9 @@ def edit_kategori_api(id):
 @app.route("/api/kategori/delete/<int:id>", methods=["DELETE"])
 @login_required
 def delete_kategori_api(id):
+    denied = admin_required_api()
+    if denied:
+        return denied
     kat = Kategori.query.get(id)
     if kat:
         try:
@@ -1250,8 +1322,6 @@ def ai_save_config():
 
     data = request.json or {}
     active_param = ai_engine.normalize_active_param(data.get('active_param'))
-    if not active_param:
-        return jsonify({"status": "error", "message": "Pilih satu parameter aktif terlebih dahulu."}), 400
 
     vectorizer_map = {
         'TF-IDF - Sangat Disarankan': 'tfidf',
@@ -1270,24 +1340,47 @@ def ai_save_config():
         'cosine': 'cosine',
     }
 
-    values = {}
-    if active_param == 'preprocessing':
-        values['vectorizer'] = vectorizer_map.get(data.get('vectorizer'), data.get('vectorizer', 'tfidf'))
-    elif active_param == 'knn':
-        values['knn_k'] = int(data.get('knn_k', 11))
-        values['knn_metric'] = metric_map.get(data.get('knn_metric'), data.get('knn_metric', 'euclidean'))
-    else:
-        return jsonify({"status": "error", "message": "Parameter aktif tidak valid."}), 400
-
-    try:
-        saved = ai_engine.save_active_param_config(active_param, values)
-        label_map = {
-            'preprocessing': 'Pre-Processing',
-            'knn': 'K-NN',
-        }
+    # Payload lama (satu parameter aktif) tetap diterima; payload baru
+    # menyimpan ketiga parameter sekaligus.
+    if active_param in ai_engine.VALID_ACTIVE_PARAMS:
+        values = {}
+        if active_param == 'preprocessing':
+            values['vectorizer'] = vectorizer_map.get(data.get('vectorizer'), data.get('vectorizer', 'tfidf'))
+        else:
+            values['knn_k'] = int(data.get('knn_k', 11))
+            values['knn_metric'] = metric_map.get(data.get('knn_metric'), data.get('knn_metric', 'euclidean'))
+        try:
+            saved = ai_engine.save_active_param_config(active_param, values)
+        except Exception as e:
+            return jsonify({"status": "error", "message": str(e)}), 400
         return jsonify({
             "status": "success",
-            "message": f"Konfigurasi {label_map[active_param]} disimpan",
+            "message": "Konfigurasi disimpan",
+            "config": saved,
+        })
+
+    vectorizer = vectorizer_map.get(data.get('vectorizer'), data.get('vectorizer', 'tfidf'))
+    knn_metric = metric_map.get(data.get('knn_metric'), data.get('knn_metric', 'euclidean'))
+    if vectorizer not in ('tfidf', 'count', 'bow'):
+        return jsonify({"status": "error", "message": "Teknik ekstraksi fitur tidak valid."}), 400
+    if knn_metric not in ('euclidean', 'manhattan', 'cosine'):
+        return jsonify({"status": "error", "message": "Metrik jarak tidak valid."}), 400
+    try:
+        knn_k = int(data.get('knn_k', 11))
+    except (TypeError, ValueError):
+        return jsonify({"status": "error", "message": "Nilai K harus berupa angka."}), 400
+    if knn_k < 1:
+        return jsonify({"status": "error", "message": "Nilai K minimal 1."}), 400
+
+    try:
+        saved = ai_engine.update_config({
+            'vectorizer': vectorizer,
+            'knn_k': knn_k,
+            'knn_metric': knn_metric,
+        })
+        return jsonify({
+            "status": "success",
+            "message": "Konfigurasi disimpan",
             "config": saved,
         })
     except Exception as e:
@@ -1320,27 +1413,17 @@ def ai_train():
     active_param = ai_engine.normalize_active_param(
         (request.form.get('active_param') or '').strip())
     if active_param not in ai_engine.VALID_ACTIVE_PARAMS:
-        return jsonify({
-            "status": "error",
-            "message": "Pilih satu parameter aktif (Pre-Processing atau K-NN) sebelum melatih.",
-        }), 400
+        active_param = 'knn'
 
     try:
-        ai_engine.update_config({}, active_param=active_param)
         config = ai_engine.get_config()
         metadata = ai_engine.train_models(save_path, config, target=active_param)
-        label_map = {
-            'preprocessing': 'Pre-Processing (K-NN)',
-            'knn': 'K-NN',
-        }
-        trained_label = label_map.get(active_param, active_param)
         return jsonify({
             "status": "success",
-            "message": f"Pelatihan {trained_label} berhasil. Model .pkl tersimpan.",
+            "message": "Pelatihan berhasil. Model .pkl tersimpan.",
             "last_trained": metadata['last_trained'],
             "total_samples": metadata['total_samples'],
             "metrics": metadata['metrics'],
-            "best_model": metadata['best_model'],
             "trained_target": metadata.get('last_trained_target', []),
         })
     except Exception as e:
@@ -1350,6 +1433,9 @@ def ai_train():
 @app.route("/api/ai/classify", methods=["POST"])
 @login_required
 def ai_classify():
+    denied = admin_required_api()
+    if denied:
+        return denied
     data = request.json or {}
     perihal = (data.get('perihal') or '').strip()
     pengirim = (data.get('pengirim') or '').strip()
@@ -1398,6 +1484,9 @@ def profile_stats():
 @app.route("/api/surat/upload-pdf", methods=["POST"])
 @login_required
 def upload_pdf_api():
+    denied = admin_required_api()
+    if denied:
+        return denied
     """Terima PDF, ekstrak field surat otomatis menggunakan AI."""
     if 'file' not in request.files:
         return jsonify({"status": "error", "message": "File PDF wajib diunggah."}), 400
