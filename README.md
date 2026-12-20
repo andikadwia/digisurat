@@ -12,23 +12,27 @@ Each uploaded letter is classified into one of three categories:
 
 ## Classification method
 
-Classification uses a single algorithm, **KNN**, over TF-IDF text features
-with cosine similarity:
+Classification uses a single algorithm, **KNN**. The feature-extraction
+technique (TF-IDF, Count Vectorizer, or Binary), the value of K, and the
+distance metric (Euclidean, Manhattan, or Cosine) are configurable on the
+**Pengaturan AI** page; TF-IDF with Cosine is the recommended pairing.
 
 1. Letter text is extracted from the PDF (see "Supported files" below).
-2. The text is converted to a TF-IDF vector.
-3. The K nearest training documents are found by cosine similarity.
+2. The text is converted to a feature vector with the configured technique.
+3. The K nearest training documents are found with the configured metric.
 4. The predicted category is the majority label among those neighbors.
    The upload result shows the neighbor votes, the value of K, and the
    classification time in milliseconds.
 
 Training data: `datasets/dataset.csv` (150 rows, 50 per category), split
-into 120 training rows and 30 test rows. The **Pengaturan AI** page shows
-the dataset summary, the test-set evaluation metrics (accuracy, precision,
-recall, F1-score), and the mean accuracy of a 5-fold stratified
-cross-validation. The admin dashboard chart (*Grafik Metrik Evaluasi*)
-shows the same evaluation metrics from the most recent training run; it is
-not affected by letters uploaded to the archive.
+into 120 training rows and 30 test rows. Training also computes the mean
+accuracy of a 5-fold stratified cross-validation. The **Pengaturan AI**
+page shows the model status, the last training time, and the latest
+evaluation accuracy. The admin dashboard chart (*Grafik Metrik Evaluasi*)
+shows the evaluation metrics (accuracy, precision, recall, F1-score) from
+the most recent training run, and the Akurasi Model card shows the
+cross-validation accuracy when available; neither is affected by letters
+uploaded to the archive.
 
 ## Roles
 
@@ -42,8 +46,9 @@ not affected by letters uploaded to the archive.
   letter type (Masuk/Keluar), review status, and date range.
 - **Kategori Surat** — manage letter categories.
 - **Manajemen User** — manage Admin and Karyawan accounts.
-- **Pengaturan AI** — view model status and dataset/evaluation
-  information, and retrain the KNN model.
+- **Pengaturan AI** — view the model status and latest evaluation
+  accuracy, configure the feature-extraction technique, K, and distance
+  metric in one form, and retrain the KNN model.
 - **Laporan Arsip** — archive reports, exportable to PDF and Excel,
   including the average classification time.
 
